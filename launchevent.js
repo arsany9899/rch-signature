@@ -123,13 +123,25 @@ function rchApplySignature(event) {
     // Only add the signature for company addresses.
     if (!sender.email || String(sender.email).toLowerCase().indexOf("@" + COMPANY.domain) === -1) { done(); return; }
     var html = rchBuildSignature(rchFindPerson(sender.email, sender.name), new Date());
-    item.body.setSignatureAsync(html, { coercionType: Office.CoercionType.Html }, function () {
-      // Stop Outlook also adding the person's own saved signature (prevents doubles).
-      if (typeof item.disableClientSignatureAsync === "function") {
-        item.disableClientSignatureAsync(function () { done(); });
-      } else {
-        done();
-      }
+    item.body.setSignatureAsync(html, { coercionType: Office.CoercionType.Html }, function (res) {
+      // Hidden tag so the mail server knows the signature is already there (it then won't add a second one).
+      var tag = function (next) {
+        try {
+          if (res && res.status === Office.AsyncResultStatus.Succeeded && item.internetHeaders && typeof item.internetHeaders.setAsync === "function") {
+            item.internetHeaders.setAsync({ "x-rch-signature": "added" }, function () { next(); });
+            return;
+          }
+        } catch (e) { /* carry on */ }
+        next();
+      };
+      tag(function () {
+        // Stop Outlook also adding the person's own saved signature (prevents doubles).
+        if (typeof item.disableClientSignatureAsync === "function") {
+          item.disableClientSignatureAsync(function () { done(); });
+        } else {
+          done();
+        }
+      });
     });
   });
 }
